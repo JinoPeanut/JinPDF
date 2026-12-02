@@ -2,6 +2,7 @@ name: Windows release
 on:
   push:
     tags: ['v*']
+    branches: ['release/v*']
   workflow_dispatch:
 
 permissions:
@@ -30,18 +31,25 @@ jobs:
           name: JinPDF-Windows
           path: dist/*.zip
           if-no-files-found: error
-      - name: Publish tagged release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish release
+        if: github.event_name == 'push'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          PDFMATE_VERSION: ${{ github.ref_name }}
         run: |
+          $version = $env:GITHUB_REF_NAME -replace '^release/', ''
+          if ($version -notmatch '^v\d+\.\d+\.\d+$' -or -not (Test-Path "dist/JinPDF-$version-win-x64.zip")) {
+            throw "Release ref must match the Windows ZIP version."
+          }
           $files = @(Get-ChildItem dist -Filter '*.zip' | ForEach-Object FullName)
-          gh release view $env:PDFMATE_VERSION --repo $env:GITHUB_REPOSITORY *> $null
+          gh release view $version --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:PDFMATE_VERSION @files --clobber --repo $env:GITHUB_REPOSITORY
+            if ($env:GITHUB_REF_TYPE -eq 'branch') {
+              throw "Release $version already exists. Use its tag to rebuild it."
+            }
+            gh release upload $version @files --clobber --repo $env:GITHUB_REPOSITORY
           } else {
-            gh release create $env:PDFMATE_VERSION @files --verify-tag --generate-notes --repo $env:GITHUB_REPOSITORY
+            $tagOptions = if ($env:GITHUB_REF_TYPE -eq 'tag') { @('--verify-tag') } else { @('--target', $env:GITHUB_SHA) }
+            gh release create $version @files @tagOptions --generate-notes --repo $env:GITHUB_REPOSITORY
           }
           exit $LASTEXITCODE
