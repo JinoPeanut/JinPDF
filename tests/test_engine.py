@@ -62,6 +62,21 @@ class EngineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             handle(dict(args, files=[]))
 
+    def test_merge_aes_pdf_that_opens_without_a_password(self):
+        encrypted = self.root / 'encrypted.pdf'
+        writer = PdfWriter()
+        writer.add_blank_page(250, 400)
+        writer.encrypt('', owner_password='test-owner', algorithm='AES-256')
+        writer.write(encrypted)
+
+        prepared = handle({'op': 'prepare', 'path': str(encrypted)})
+        self.assertEqual(prepared['count'], 1)
+        result = handle({'op': 'merge', 'anchor': str(self.original),
+                         'files': [str(self.original), prepared['path']]})
+        self.assertEqual(result['count'], 4)
+        self.assertEqual([int(page.mediabox.width) for page in PdfReader(result['path']).pages],
+                         [100, 200, 300, 250])
+
     def test_jfif_can_be_merged_as_one_pdf_page(self):
         image = self.root / '사진.JFIF'
         Image.new('RGB', (120, 80), (42, 75, 190)).save(image, 'JPEG')

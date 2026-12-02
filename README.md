@@ -1,4 +1,4 @@
-# JinPDF 1.2.11
+# JinPDF 1.2.12
 
 Windows에서 PDF를 여러 탭으로 보고, 파일을 합치고, 페이지를 삭제하고, 인쇄할 수 있습니다.
 
@@ -6,7 +6,7 @@ Windows에서 PDF를 여러 탭으로 보고, 파일을 합치고, 페이지를 
 
 ## 실행
 
-1. `JinPDF-v1.2.11-win-x64.zip` 전체를 쓰기 가능한 폴더에 풉니다.
+1. `JinPDF-v1.2.12-win-x64.zip` 전체를 쓰기 가능한 폴더에 풉니다.
 2. `JinPDF.exe`를 실행합니다. Windows 10/11 x64 및 .NET Framework 4.8 환경을 대상으로 합니다. PDF 처리용 Python은 실행 압축 파일에 포함되어 있습니다.
 3. 엑셀·파워포인트를 변환하려면 해당 Microsoft Office 데스크톱 앱이 설치되어 있어야 합니다.
 
@@ -49,12 +49,13 @@ python -m unittest discover -s tests -v
 ./build.ps1
 ```
 
-`dist`에 실행 ZIP과 샘플 ZIP이 생성됩니다. 프로젝트 폴더를 GitHub 저장소 최상위에 올린 뒤 `v1.2.11` 태그를 푸시하면 Windows 빌드가 두 ZIP을 해당 태그의 Releases에 첨부합니다. 같은 워크플로를 Actions에서 수동 실행해 ZIP을 받을 수도 있습니다.
+`dist`에 실행 ZIP과 샘플 ZIP이 생성됩니다. 프로젝트 폴더를 GitHub 저장소 최상위에 올린 뒤 `v1.2.12` 태그를 푸시하면 Windows 빌드가 두 ZIP을 해당 태그의 Releases에 첨부합니다. 같은 워크플로를 Actions에서 수동 실행해 ZIP을 받을 수도 있습니다.
 
 ## 버전별 변경 내역
 
 | 버전 | 변경 내용 |
 | --- | --- |
+| [v1.2.12](https://github.com/JinoPeanut/JinPDF/releases/tag/v1.2.12) | 열기 비밀번호가 필요 없는 AES 암호화 PDF를 병합할 수 있습니다. |
 | [v1.2.11](https://github.com/JinoPeanut/JinPDF/releases/tag/v1.2.11) | 인쇄 여백을 1~50 mm 사이에서 직접 설정할 수 있습니다. |
 | v1.2.10 (v1.2.11에 포함) | 인쇄 여백 옵션을 사방에 최소 15 mm를 남기는 방식으로 조정했습니다. |
 | v1.2.9 (v1.2.11에 포함) | 프린터의 인쇄 가능 영역에 맞춰 출력 크기를 키우는 인쇄 여백 줄이기 옵션을 추가했습니다. |
