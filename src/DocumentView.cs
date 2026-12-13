@@ -39,7 +39,7 @@ sealed class DocumentView : UserControl
     public event Action DeleteRequested;
 
     public DocumentView(string path, int count, EngineClient preview, EngineClient thumbnails,
-        string temporary, Action<string> status, bool showThumbnails, int initialPage)
+        string temporary, Action<string> status, bool showThumbnails, int initialPage, MergeSource[] sources = null)
     {
         FilePath = path;
         Count = count;
@@ -50,7 +50,7 @@ sealed class DocumentView : UserControl
         Dock = DockStyle.Fill;
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = showThumbnails ? 2 : 1,
             RowCount = 2, Padding = new Padding(0), Margin = Padding.Empty, BackColor = Color.White };
-        if (showThumbnails) layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 176));
+        if (showThumbnails) layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, sources == null ? 176 : 318));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var toolbarHeight = new RowStyle(SizeType.Absolute, 47);
         layout.RowStyles.Add(toolbarHeight);
@@ -109,18 +109,23 @@ sealed class DocumentView : UserControl
             remove.Margin = new Padding(8, 5, 8, 5);
             var sidebar = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, Margin = Padding.Empty };
             sidebar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            sidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 105));
+            var sidebarHeader = new RowStyle(SizeType.Absolute, sources == null ? 105 : 147);
+            sidebar.RowStyles.Add(sidebarHeader);
             sidebar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             sidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
             var heading = Theme.Text(string.Format("페이지  {0:N0}쪽", count), 10, true);
             heading.Margin = new Padding(10, 10, 0, 0);
             var selectionHeader = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1,
-                RowCount = 3, Margin = Padding.Empty };
+                RowCount = 5, Margin = Padding.Empty };
             selectionHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             selectionHeader.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+            selectionHeader.RowStyles.Add(new RowStyle(SizeType.Absolute, sources == null ? 0 : 42));
+            var sourceHeight = new RowStyle(SizeType.Absolute, 0);
+            selectionHeader.RowStyles.Add(sourceHeight);
             selectionHeader.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
             selectionHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             selectionHeader.Controls.Add(heading, 0, 0);
+            if (sources != null) AddMergeSourcePanel(selectionHeader, sidebarHeader, sourceHeight, sources);
             var selectAll = Theme.Button("전체선택");
             var clearSelection = Theme.Button("선택 해제");
             foreach (var button in new[] { selectAll, clearSelection })
@@ -139,10 +144,10 @@ sealed class DocumentView : UserControl
             selectionTools.Padding = new Padding(8, 0, 0, 0);
             selectionTools.Controls.Add(selectAll, 0, 0);
             selectionTools.Controls.Add(clearSelection, 1, 0);
-            selectionHeader.Controls.Add(selectionTools, 0, 1);
+            selectionHeader.Controls.Add(selectionTools, 0, 3);
             var selectedCount = Theme.Text("");
             selectedCount.Margin = new Padding(10, 3, 0, 0);
-            selectionHeader.Controls.Add(selectedCount, 0, 2);
+            selectionHeader.Controls.Add(selectedCount, 0, 4);
             sidebar.Controls.Add(selectionHeader, 0, 0);
             pageList = new PageThumbnails(count, index => thumbnails.Render(path, index, 180, temporary), Navigate);
             Action updateSelection = delegate {
@@ -167,6 +172,46 @@ sealed class DocumentView : UserControl
     }
 
     Action ImageChanged;
+
+    void AddMergeSourcePanel(TableLayoutPanel header, RowStyle headerHeight, RowStyle rowHeight, MergeSource[] sources)
+    {
+        var toggle = Theme.Button("파일별 장수 ▸");
+        toggle.Dock = DockStyle.Fill;
+        toggle.Margin = new Padding(8, 0, 8, 6);
+        var files = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true,
+            MultiSelect = false, HeaderStyle = ColumnHeaderStyle.Nonclickable, ShowItemToolTips = true,
+            Activation = ItemActivation.OneClick, HideSelection = false, AccessibleName = "병합 원본 파일별 장수",
+            Margin = new Padding(8, 0, 8, 6), Visible = false };
+        files.Columns.Add("원본 파일");
+        files.Columns.Add("장수", 54, HorizontalAlignment.Right);
+        files.Columns.Add("페이지 범위", 86, HorizontalAlignment.Right);
+        files.SizeChanged += delegate {
+            files.Columns[0].Width = Math.Max(42, files.ClientSize.Width - files.Columns[1].Width -
+                files.Columns[2].Width - SystemInformation.VerticalScrollBarWidth);
+        };
+        int firstPage = 0;
+        foreach (var file in sources)
+        {
+            int lastPage = firstPage + file.PageCount;
+            string range = file.PageCount == 1 ? string.Format("{0:N0}쪽", lastPage) :
+                string.Format("{0:N0}–{1:N0}쪽", firstPage + 1, lastPage);
+            files.Items.Add(new ListViewItem(new[] { file.Name, string.Format("{0:N0}쪽", file.PageCount), range }) {
+                Tag = firstPage, ToolTipText = file.Name });
+            firstPage = lastPage;
+        }
+        files.ItemActivate += delegate {
+            if (files.SelectedItems.Count == 1) Navigate((int)files.SelectedItems[0].Tag);
+        };
+        toggle.Click += delegate {
+            bool expanded = rowHeight.Height == 0;
+            rowHeight.Height = expanded ? Math.Min(146, 33 + 23 * sources.Length) : 0;
+            headerHeight.Height = 147 + rowHeight.Height;
+            files.Visible = expanded;
+            toggle.Text = expanded ? "파일별 장수 ▾" : "파일별 장수 ▸";
+        };
+        header.Controls.Add(toggle, 0, 1);
+        header.Controls.Add(files, 0, 2);
+    }
 
     int DetailResolution
     {

@@ -123,7 +123,7 @@ sealed class MainWindow : Form, IMessageFilter
         layout.Controls.Add(header, 0, 0);
 
         merge = new MergeView(conversion, temporary);
-        merge.Completed += path => OpenPdf(path);
+        merge.Completed += ShowPdf;
         mergeTab.Controls.Add(merge);
         tabs.TabPages.Add(mergeTab);
         tabs.DrawItem += DrawTab;
@@ -261,13 +261,18 @@ sealed class MainWindow : Form, IMessageFilter
         {
             int count = await Task.Run(() => (int)preview.Run(new { op = "count", path = path })["count"]);
             if (IsDisposed) return;
-            var view = new DocumentView(path, count, preview, thumbs, temporary, Status, true, 0);
-            view.DeleteRequested += delegate { DeletePages(view); };
-            AddTab(Path.GetFileName(path), path, view, view);
-            Status(path);
+            ShowPdf(path, count, null);
         }
         catch (Exception error) { if (!IsDisposed) Status("PDF를 열 수 없습니다. " + error.Message); }
         finally { opening.Remove(path); }
+    }
+
+    void ShowPdf(string path, int count, MergeSource[] sources)
+    {
+        var view = new DocumentView(path, count, preview, thumbs, temporary, Status, true, 0, sources);
+        view.DeleteRequested += delegate { DeletePages(view); };
+        AddTab(Path.GetFileName(path), path, view, view);
+        Status(path);
     }
 
     void AddTab(string name, string tooltip, Control content, DocumentView view = null)
@@ -440,14 +445,16 @@ sealed class MainWindow : Form, IMessageFilter
 
     bool IMessageFilter.PreFilterMessage(ref Message message)
     {
-        if (message.Msg != MouseWheelMessage || (message.WParam.ToInt64() & ControlKeyInMouseMessage) == 0) return false;
-        var document = Active;
+        if (message.Msg != MouseWheelMessage) return false;
         var target = Control.FromChildHandle(message.HWnd);
-        if (document == null || target == null || target.FindForm() != this) return false;
+        if (target == null || target.FindForm() != this) return false;
         long position = message.LParam.ToInt64();
         var screenPoint = new Point(unchecked((short)position), unchecked((short)(position >> 16)));
-        int delta = unchecked((short)(message.WParam.ToInt64() >> 16));
-        return document.ZoomFromWheel(screenPoint, delta);
+        long input = message.WParam.ToInt64();
+        int delta = unchecked((short)(input >> 16));
+        if ((input & ControlKeyInMouseMessage) == 0) return tabs.ScrollFromWheel(screenPoint, delta);
+        var document = Active;
+        return document != null && document.ZoomFromWheel(screenPoint, delta);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

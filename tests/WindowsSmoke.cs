@@ -101,10 +101,10 @@ static class WindowsSmoke
         Console.WriteLine("Explorer launch stages mixed files without starting the merge OK");
         VerifyButtonPaint();
         var tabs = Find<TabControl>(app);
+        VerifyTabWheel(app, tabs);
         var merge = Find<MergeView>(app);
-        var recentToggle = Find<Button>(merge, "파일별 쪽수 보기");
-        var recentFiles = Find<ListView>(merge);
-        if (recentToggle == null || recentFiles == null || recentToggle.Visible)
+        var recentHeading = Find<Label>(merge, "최근 병합");
+        if (recentHeading == null || recentHeading.Visible)
             throw new Exception("Recent results must stay hidden before the first successful merge");
         if (app.Text != "JinPDF" || Find<Label>(app, "JinPDF") == null) throw new Exception("New name must appear in the window and header");
         if (tabs.TabPages.Count != 1 || tabs.TabPages[0].Text != "파일 병합") throw new Exception("Pinned merge tab missing");
@@ -181,6 +181,16 @@ static class WindowsSmoke
         if (rows.Rows.Count != 0 || save.Enabled) throw new Exception("Successful merge left files in the queue");
 
         var mergedView = (DocumentView)tabs.SelectedTab.Tag;
+        var mergedCanvas = Children(mergedView).OfType<PictureBox>().Single(box => box.Dock == DockStyle.Fill);
+        await Until(() => mergedCanvas.Image != null, "Merged document page renders");
+        var previousImage = mergedCanvas.Image;
+        VerifyMergeDetails(mergedView, new[] { "02-presentation.pptx 2쪽 1–2쪽", "01-spreadsheet.xlsx 1쪽 3쪽",
+            "03-landscape.jpg 1쪽 4쪽", "04-portrait.png 1쪽 5쪽", "05-three-pages.pdf 3쪽 6–8쪽" }, 2);
+        await Until(() => mergedCanvas.Image != previousImage, "Jumped-to document page renders");
+        Capture(app, Path.Combine(data, "merged-tab-file-details.png"));
+        Find<Button>(mergedView, "파일별 장수 ▾").PerformClick();
+        if (Find<ListView>(mergedView).Visible) throw new Exception("Result details did not collapse");
+        mergedView.Navigate(0);
         var marginOption = Find<CheckBox>(app, "인쇄 여백");
         var marginInput = Children(app).OfType<NumericUpDown>().Single(input => input.AccessibleName == "인쇄 여백 (mm)");
         if (!marginOption.Visible || marginOption.Checked || marginInput.Enabled || marginInput.Value != 15)
@@ -197,15 +207,9 @@ static class WindowsSmoke
             !PressViewerKey(tabs, Keys.Left) || mergedView.Page != 0)
             throw new Exception("Arrow keys did not navigate the merged PDF or respect the first page");
         tabs.SelectedIndex = 0;
-        if (!recentToggle.Visible || recentFiles.Visible || Find<Label>(merge, "01-spreadsheet_병합.pdf · 파일 5개 · 총 8쪽") == null)
-            throw new Exception("The latest successful merge was not shown as a collapsed summary");
-        Capture(app, Path.Combine(data, "recent-merge-collapsed.png"));
-        recentToggle.PerformClick();
-        var firstDetails = recentFiles.Items.Cast<ListViewItem>().Select(row => row.Text + " " + row.SubItems[1].Text).ToArray();
-        if (!recentFiles.Visible || !firstDetails.SequenceEqual(new[] { "02-presentation.pptx 2쪽", "01-spreadsheet.xlsx 1쪽",
-            "03-landscape.jpg 1쪽", "04-portrait.png 1쪽", "05-three-pages.pdf 3쪽" }))
-            throw new Exception("Recent input page counts do not match the merge order");
-        Capture(app, Path.Combine(data, "recent-merge-expanded.png"));
+        if (!recentHeading.Visible || Find<ListView>(merge) != null ||
+            Find<Label>(merge, "01-spreadsheet_병합.pdf · 파일 5개 · 총 8쪽") == null)
+            throw new Exception("The merge workspace should show the latest summary without the per-file list");
         var normalSize = app.Size;
         app.Size = app.MinimumSize;
         await Task.Yield();
@@ -213,10 +217,8 @@ static class WindowsSmoke
             throw new Exception(string.Format("The expanded result hides the file list or merge action in a small window. Merge view {0}, file grid {1}, header {2}, button at {3}",
                 merge.ClientSize, rows.ClientSize, rows.ColumnHeadersHeight, merge.PointToClient(save.PointToScreen(Point.Empty))));
         app.Size = normalSize;
-        recentToggle.PerformClick();
-        if (recentFiles.Visible) throw new Exception("Closing details did not collapse the list");
         tabs.SelectedIndex = 1;
-        await Until(() => Find<PictureBox>(mergedView) != null && Children(mergedView).OfType<PictureBox>().Count(p => p.Image != null) >= 3,
+        await Until(() => mergedCanvas.Image != null && Children(mergedView).OfType<PictureBox>().Count(p => p.Image != null) >= 3,
             "Viewer and thumbnails render");
         VerifyViewerZoom(app, tabs, mergedView);
         await VerifySharpZoom(tabs, mergedView);
@@ -250,6 +252,7 @@ static class WindowsSmoke
         {
             if (Count(worker, combined) != 8 || Count(worker, edited) != 6) throw new Exception("Wrong source/edited page count");
             var editedView = (DocumentView)tabs.SelectedTab.Tag;
+            if (Find<ListView>(editedView) != null) throw new Exception("Edited result has out-of-date merge ranges");
             Invoke(app, "ShowComparison", mergedView, editedView);
             if (Find<SplitContainer>(tabs.SelectedTab) == null) throw new Exception("Comparison split missing");
             await Until(() => Children(tabs.SelectedTab).OfType<PictureBox>().Count(p => p.Image != null) == 2, "Side by side PDF render");
@@ -293,10 +296,11 @@ static class WindowsSmoke
             string nextMerge = Path.Combine(later, "사진_병합.pdf");
             await Until(() => tabs.TabPages.Count == 3, "New batch opens its result");
             if (rows.Rows.Count != 0 || Count(worker, nextMerge) != 4) throw new Exception("Second batch did not reset its first input or page list");
+            var secondView = (DocumentView)tabs.SelectedTab.Tag;
+            VerifyMergeDetails(secondView, new[] { "사진.JFIF 1쪽 1쪽", "05-three-pages.pdf 3쪽 2–4쪽" }, 1);
             tabs.SelectedIndex = 0;
-            if (Find<Label>(merge, "사진_병합.pdf · 파일 2개 · 총 4쪽") == null || recentFiles.Visible || recentFiles.Items.Count != 2)
-                throw new Exception("A new success did not replace and collapse the previous result");
-            Console.WriteLine("Recent merge expands with ordered page counts and only updates after success OK");
+            if (Find<Label>(merge, "사진_병합.pdf · 파일 2개 · 총 4쪽") == null)
+                throw new Exception("A new success did not replace the previous summary");
 
             merge.AddFiles(new[] { jfif });
             if (!save.Enabled) throw new Exception("Merge must be available for a single input file");
@@ -306,6 +310,8 @@ static class WindowsSmoke
             var single = Path.Combine(later, "사진_병합 (2).pdf");
             if (singleView.FilePath != single || rows.Rows.Count != 0 || Count(worker, single) != 1)
                 throw new Exception("Single file merge produced the wrong output or left queued files");
+            VerifyMergeDetails(singleView, new[] { "사진.JFIF 1쪽 1쪽" }, 0);
+            if (Find<ListView>(secondView).Items.Count != 2) throw new Exception("New merge replaced another tab's files");
             ClickTabClose(tabs, tabs.SelectedIndex);
             tabs.SelectedIndex = 0;
             if (Find<Label>(merge, "사진_병합 (2).pdf · 파일 1개 · 총 1쪽") == null)
@@ -489,6 +495,51 @@ static class WindowsSmoke
         if (!ViewerWheel(filter, tabs, overPage, -120, true) || zoom.Text != "맞춤" || document.Page != 0)
             throw new Exception("Ctrl+wheel did not zoom out on the same PDF page");
         Console.WriteLine("Plus, minus, and Ctrl+wheel update zoom and the displayed page size OK");
+    }
+
+    static void VerifyMergeDetails(DocumentView document, string[] expected, int firstPage)
+    {
+        var toggle = Find<Button>(document, "파일별 장수 ▸");
+        var files = Find<ListView>(document);
+        if (toggle == null || files == null || files.Visible) throw new Exception("File page counts must start collapsed");
+        toggle.PerformClick();
+        var displayed = files.Items.Cast<ListViewItem>().Select(item => string.Join(" ",
+            item.SubItems.Cast<ListViewItem.ListViewSubItem>().Select(subItem => subItem.Text)));
+        if (!files.Visible || !displayed.SequenceEqual(expected) || files.Activation != ItemActivation.OneClick)
+            throw new Exception("Merged tab lists incorrect page counts or ranges");
+        int entry = files.Items.Cast<ListViewItem>().ToList().FindIndex(item => (int)item.Tag == firstPage);
+        files.Items[entry].Selected = true;
+        typeof(ListView).GetMethod("OnItemActivate", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(files, new object[] { EventArgs.Empty });
+        if (document.Page != firstPage) throw new Exception("Activating the file row did not jump to its first page");
+        Console.WriteLine("Merged tab shows ordered file page counts and opens the first page of each file OK");
+    }
+
+    static void VerifyTabWheel(MainWindow app, TabControl tabs)
+    {
+        var filter = (IMessageFilter)app;
+        var bounds = tabs.GetTabRect(0);
+        var pointer = tabs.PointToScreen(new Point(bounds.Left + 20, bounds.Top + bounds.Height / 2));
+        if (ViewerWheel(filter, tabs, pointer, -120, false))
+            throw new Exception("Tab wheel was consumed without overflow");
+        var original = tabs.SelectedTab;
+        var added = Enumerable.Range(1, 12).Select(index => new TabPage("Test " + index)).ToArray();
+        tabs.TabPages.AddRange(added);
+        var last = added.Last();
+        int before = tabs.GetTabRect(tabs.TabCount - 1).Left;
+        if (ViewerWheel(filter, tabs, pointer, -60, false) == false ||
+            tabs.GetTabRect(tabs.TabCount - 1).Left != before ||
+            !ViewerWheel(filter, tabs, pointer, -60, false) ||
+            tabs.GetTabRect(tabs.TabCount - 1).Left >= before || tabs.SelectedTab != original)
+            throw new Exception("Wheel did not move overflowing tabs to the right without changing selection");
+        for (int i = 0; i < added.Length; i++) ViewerWheel(filter, tabs, pointer, -120, false);
+        if (tabs.GetTabRect(tabs.TabCount - 1).Left >= tabs.ClientSize.Width || tabs.SelectedTab != original)
+            throw new Exception("Last tab did not scroll into view");
+        for (int i = 0; i < added.Length; i++) ViewerWheel(filter, tabs, pointer, 120, false);
+        if (tabs.GetTabRect(0).Left != bounds.Left || tabs.SelectedTab != original)
+            throw new Exception("Wheel did not return to the first tab");
+        foreach (var tab in added) tab.Dispose();
+        Console.WriteLine("Tab wheel reaches both ends without changing the active tab OK");
     }
 
     static bool ViewerWheel(IMessageFilter filter, Control target, Point screenPoint, int delta, bool control)
