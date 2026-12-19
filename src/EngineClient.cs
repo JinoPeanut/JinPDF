@@ -8,6 +8,7 @@ using System.Web.Script.Serialization;
 
 sealed class EngineClient : IDisposable
 {
+    const int WarmUpTimeoutMilliseconds = 3000;
     readonly object gate = new object();
     readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
     readonly string root = AppDomain.CurrentDomain.BaseDirectory;
@@ -15,14 +16,43 @@ sealed class EngineClient : IDisposable
     StreamWriter input;
     bool disposed;
 
+    public void WarmUp()
+    {
+        lock (gate)
+        {
+            // A real request may have started this worker before the warm-up task ran.
+            if (disposed || (process != null && !process.HasExited)) return;
+            try
+            {
+                Start();
+                Send(new { op = "ready" });
+                var response = process.StandardOutput.ReadLineAsync();
+                if (!response.Wait(WarmUpTimeoutMilliseconds))
+                    throw new TimeoutException("PDF engine warm-up timed out.");
+                var line = response.Result;
+                var reply = line == null ? null : json.Deserialize<Dictionary<string, object>>(line);
+                object result;
+                var payload = reply != null && reply.TryGetValue("result", out result)
+                    ? result as Dictionary<string, object> : null;
+                object ready;
+                if (payload == null || !payload.TryGetValue("ready", out ready) || !Equals(ready, true))
+                    throw new InvalidOperationException("PDF engine did not acknowledge warm-up.");
+            }
+            catch (Exception error)
+            {
+                Debug.WriteLine(error.Message);
+                Stop();
+            }
+        }
+    }
+
     public Dictionary<string, object> Run(object request, Action<Dictionary<string, object>> progress = null)
     {
         lock (gate)
         {
             if (disposed) throw new ObjectDisposedException("EngineClient");
             if (process == null || process.HasExited) Start();
-            input.WriteLine(json.Serialize(request));
-            input.Flush();
+            Send(request);
             string line;
             while ((line = process.StandardOutput.ReadLine()) != null)
             {
@@ -35,9 +65,15 @@ sealed class EngineClient : IDisposable
         }
     }
 
+    void Send(object request)
+    {
+        input.WriteLine(json.Serialize(request));
+        input.Flush();
+    }
+
     void Start()
     {
-        if (process != null) process.Dispose();
+        Stop();
         var python = Path.Combine(root, "runtime", "python.exe");
         var script = Path.Combine(root, "engine.py");
         var start = new ProcessStartInfo(python, "-I -B -X utf8 \"" + script + "\"") {
@@ -66,16 +102,31 @@ sealed class EngineClient : IDisposable
         lock (gate)
         {
             disposed = true;
-            if (process == null) return;
-            try
+            Stop();
+        }
+    }
+
+    void Stop()
+    {
+        if (process == null) return;
+        try
+        {
+            if (input != null)
             {
-                if (!process.HasExited)
-                {
-                    input.Close();
-                    if (!process.WaitForExit(1000)) process.Kill();
-                }
+                try { input.Close(); }
+                catch (IOException) { }
             }
-            finally { process.Dispose(); }
+            if (!process.WaitForExit(1000))
+            {
+                process.Kill();
+                process.WaitForExit(1000);
+            }
+        }
+        finally
+        {
+            process.Dispose();
+            process = null;
+            input = null;
         }
     }
 }

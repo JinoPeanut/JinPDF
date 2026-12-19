@@ -1,4 +1,4 @@
-# JinPDF 1.2.15
+# JinPDF 1.2.16
 
 Windows에서 PDF를 여러 탭으로 보고, 파일을 합치고, 페이지를 삭제하고, 인쇄할 수 있습니다.
 
@@ -6,7 +6,7 @@ Windows에서 PDF를 여러 탭으로 보고, 파일을 합치고, 페이지를 
 
 ## 실행
 
-1. `JinPDF-v1.2.15-win-x64.zip` 전체를 쓰기 가능한 폴더에 풉니다.
+1. `JinPDF-v1.2.16-win-x64.zip` 전체를 쓰기 가능한 폴더에 풉니다.
 2. `JinPDF.exe`를 실행합니다. Windows 10/11 x64 및 .NET Framework 4.8 환경을 대상으로 합니다. PDF 처리용 Python은 실행 압축 파일에 포함되어 있습니다.
 3. 엑셀·파워포인트를 변환하려면 해당 Microsoft Office 데스크톱 앱이 설치되어 있어야 합니다.
 
@@ -51,12 +51,13 @@ python -m unittest discover -s tests -v
 ./build.ps1
 ```
 
-`dist`에 실행 ZIP과 샘플 ZIP이 생성됩니다. 프로젝트 폴더를 GitHub 저장소 최상위에 올린 뒤 `v1.2.15` 태그를 푸시하면 Windows 빌드가 두 ZIP을 해당 태그의 Releases에 첨부합니다. 같은 워크플로를 Actions에서 수동 실행해 ZIP을 받을 수도 있습니다.
+`dist`에 실행 ZIP과 샘플 ZIP이 생성됩니다. 프로젝트 폴더를 GitHub 저장소 최상위에 올린 뒤 `v1.2.16` 태그를 푸시하면 Windows 빌드가 두 ZIP을 해당 태그의 Releases에 첨부합니다. 같은 워크플로를 Actions에서 수동 실행해 ZIP을 받을 수도 있습니다.
 
 ## 버전별 변경 내역
 
 | 버전 | 변경 내용 |
 | --- | --- |
+| [v1.2.16](https://github.com/JinoPeanut/JinPDF/releases/tag/v1.2.16) | 창이 표시되면 PDF 병합 엔진을 백그라운드에서 준비해 첫 병합 대기를 줄였습니다. |
 | [v1.2.15](https://github.com/JinoPeanut/JinPDF/releases/tag/v1.2.15) | 병합 결과 탭에서 원본 파일별 장수와 페이지 범위를 확인하고, 행을 클릭해 해당 페이지로 이동할 수 있습니다. |
 | v1.2.14 (v1.2.15에 포함) | 탭 줄 위에서 마우스 휠로 가려진 탭을 볼 수 있습니다. |
 | [v1.2.13](https://github.com/JinoPeanut/JinPDF/releases/tag/v1.2.13) | PDF 처리 중 과도한 메모리 사용 관련 보안 수정이 포함된 pypdf 7.3.1로 업데이트했습니다. |

@@ -14,6 +14,7 @@ sealed class MainWindow : Form, IMessageFilter
     readonly EngineClient preview = new EngineClient();
     readonly EngineClient thumbs = new EngineClient();
     readonly EngineClient conversion = new EngineClient();
+    readonly EngineClient editingWorker = new EngineClient();
     readonly EngineClient printing = new EngineClient();
     readonly PdfTabs tabs = new PdfTabs { Dock = DockStyle.Fill, DrawMode = TabDrawMode.OwnerDrawFixed,
         SizeMode = TabSizeMode.Fixed, ItemSize = new Size(167, 34), ShowToolTips = true, HotTrack = true };
@@ -149,6 +150,7 @@ sealed class MainWindow : Form, IMessageFilter
         Controls.Add(layout);
         UpdateTools();
         Shown += delegate {
+            Task.Run(() => conversion.WarmUp());
             Application.AddMessageFilter(this);
             RefreshExplorerMenu(sendToFolder);
             if (args.Length > 0 && args[0] == ExplorerMergeMenu.MergeArgument)
@@ -296,7 +298,7 @@ sealed class MainWindow : Form, IMessageFilter
         Status("편집한 페이지를 새 파일로 저장하는 중…");
         try
         {
-            var result = await Task.Run(() => conversion.Run(new { op = "delete", path = view.FilePath, pages = selected }));
+            var result = await Task.Run(() => editingWorker.Run(new { op = "delete", path = view.FilePath, pages = selected }));
             if (!IsDisposed) OpenPdf((string)result["path"]);
         }
         catch (Exception error) { if (!IsDisposed) Status("저장할 수 없습니다. " + error.Message); }
@@ -476,6 +478,7 @@ sealed class MainWindow : Form, IMessageFilter
         preview.Dispose();
         thumbs.Dispose();
         conversion.Dispose();
+        editingWorker.Dispose();
         printing.Dispose();
         try { Directory.Delete(temporary, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }

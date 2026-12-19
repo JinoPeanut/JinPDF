@@ -93,6 +93,8 @@ def publish(writer, anchor, suffix):
 
 def handle(request, progress=lambda **_: None):
     op = request['op']
+    if op == 'ready':
+        return {'ready': True}
     if op == 'merge':
         files = request['files']
         if not files:
